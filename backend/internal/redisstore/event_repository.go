@@ -100,6 +100,22 @@ func (r *EventRepository) Create(
 	return event.ErrEventAlreadyExists
 }
 
+func (r *EventRepository) List(ctx context.Context) ([]*event.Event, error) {
+	ids, err := r.client.client.ZRange(ctx, eventsByStartKey, 0, -1).Result()
+	if err != nil {
+		return nil, fmt.Errorf("list events: %w", err)
+	}
+	result := make([]*event.Event, 0, len(ids))
+	for _, id := range ids {
+		item, err := r.FindByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, nil
+}
+
 func (r *EventRepository) FindByID(
 	ctx context.Context,
 	id string,
@@ -196,13 +212,14 @@ func (r *EventRepository) FindAvailabilityByEventID(
 		)
 	}
 
-	availability, err := event.NewAvailability(
-		eventID,
-		capacity,
-		available,
-		reserved,
-		sold,
-	)
+	version := int64(1)
+	if raw, ok := fields["version"]; ok {
+		version, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("decode availability version for event %q: %w", eventID, err)
+		}
+	}
+	availability, err := event.NewAvailabilityWithVersion(eventID, capacity, available, reserved, sold, version)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"validate availability for event %q: %w",
@@ -224,14 +241,16 @@ func inventoryKey(id string) string {
 
 func eventToHashFields(event *event.Event) map[string]string {
 	return map[string]string{
-		"id":          event.ID(),
-		"name":        event.Name(),
-		"location":    event.Location(),
-		"event_start": event.EventStart().UTC().Format(time.RFC3339Nano),
-		"sales_start": event.SalesStart().UTC().Format(time.RFC3339Nano),
-		"capacity":    strconv.Itoa(event.Capacity()),
-		"price_cents": strconv.FormatInt(event.PriceCents(), 10),
-		"status":      string(event.Status()),
+		"id":             event.ID(),
+		"name":           event.Name(),
+		"location":       event.Location(),
+		"event_start":    event.EventStart().UTC().Format(time.RFC3339Nano),
+		"sales_start":    event.SalesStart().UTC().Format(time.RFC3339Nano),
+		"capacity":       strconv.Itoa(event.Capacity()),
+		"price_cents":    strconv.FormatInt(event.PriceCents(), 10),
+		"status":         string(event.Status()),
+		"sales_start_ms": strconv.FormatInt(event.SalesStart().UnixMilli(), 10),
+		"event_start_ms": strconv.FormatInt(event.EventStart().UnixMilli(), 10),
 	}
 }
 
@@ -335,6 +354,7 @@ func inventoryToHashFields(event *event.Event) map[string]string {
 		"available": capacity,
 		"reserved":  "0",
 		"sold":      "0",
+		"version":   "1",
 	}
 }
 

@@ -16,6 +16,7 @@ type Availability struct {
 	available int
 	reserved  int
 	sold      int
+	version   int64
 }
 
 func NewAvailability(
@@ -25,6 +26,10 @@ func NewAvailability(
 	reserved int,
 	sold int,
 ) (*Availability, error) {
+	return NewAvailabilityWithVersion(eventID, capacity, available, reserved, sold, 1)
+}
+
+func NewAvailabilityWithVersion(eventID string, capacity, available, reserved, sold int, version int64) (*Availability, error) {
 	eventID = strings.TrimSpace(eventID)
 
 	if eventID == "" {
@@ -48,6 +53,10 @@ func NewAvailability(
 		)
 	}
 
+	if version < 1 {
+		return nil, fmt.Errorf("%w: version must be positive", ErrInvalidAvailability)
+	}
+
 	if available+reserved+sold != capacity {
 		return nil, fmt.Errorf(
 			"%w: counters must add up to capacity",
@@ -61,6 +70,7 @@ func NewAvailability(
 		available: available,
 		reserved:  reserved,
 		sold:      sold,
+		version:   version,
 	}, nil
 }
 
@@ -83,3 +93,5 @@ func (a *Availability) Reserved() int {
 func (a *Availability) Sold() int {
 	return a.sold
 }
+
+func (a *Availability) Version() int64 { return a.version }

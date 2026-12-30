@@ -21,6 +21,8 @@ func main() {
 	}
 
 	redisClient := redisstore.New(redisAddr)
+	eventRepository := redisstore.NewEventRepository(redisClient)
+	reservationRepository := redisstore.NewReservationRepository(redisClient)
 
 	defer func() {
 		if err := redisClient.Close(); err != nil {
@@ -37,6 +39,8 @@ func main() {
 	mux := http.NewServeMux()
 	// registry the health route
 	mux.HandleFunc("/health", healthHandler)
+	api := &httpapi.API{Events: eventRepository, Reservations: reservationRepository, Now: time.Now}
+	api.Register(mux)
 
 	// servidor na porta 8080
 	// timeouts evitam que o servidor fique preso por reqs lentas ou maliciosas
@@ -48,6 +52,26 @@ func main() {
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       15 * time.Second,
 	}
+
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-workerCtx.Done():
+				return
+			case <-ticker.C:
+				ctx, cancel := context.WithTimeout(workerCtx, 3*time.Second)
+				_, err := reservationRepository.ExpireDue(ctx, time.Now())
+				cancel()
+				if err != nil {
+					log.Printf("reservation expiry: %v", err)
+				}
+			}
+		}
+	}()
 
 	serverErr := make(chan error, 1)
 

@@ -29,6 +29,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+        "503":
+          description: Redis indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
   /events:
     get:
       tags: [Events]
@@ -127,13 +133,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/Reservation"
         "409":
-          description: Estoque insuficiente.
+          description: Estoque insuficiente, vendas encerradas ou conflito de idempotência.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
           $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/Unavailable"
   /reservations/{reservationId}:
@@ -157,6 +165,8 @@ paths:
                 $ref: "#/components/schemas/Reservation"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       tags: [Reservations]
       operationId: cancelReservation
@@ -168,6 +178,10 @@ paths:
           description: Reserva cancelada ou já cancelada.
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 components:
   parameters:
     EventId:

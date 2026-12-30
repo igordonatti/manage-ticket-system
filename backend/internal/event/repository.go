@@ -13,6 +13,7 @@ var (
 
 type Repository interface {
 	Create(ctx context.Context, event *Event) error
+	List(ctx context.Context) ([]*Event, error)
 	FindByID(ctx context.Context, id string) (*Event, error)
 }
 

@@ -118,6 +118,7 @@ export const mockApi = {
   async createReservation(
     eventId: string,
     quantity: number,
+    _idempotencyKey: string,
   ): Promise<Reservation> {
     await pause(520);
     const current = availability.get(eventId);

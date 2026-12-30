@@ -81,12 +81,12 @@ const httpApi = {
   getAvailability: (eventId: string) =>
     request<Availability>(`/events/${eventId}/availability`),
 
-  createReservation: (eventId: string, quantity: number) =>
+  createReservation: (eventId: string, quantity: number, idempotencyKey: string) =>
     request<Reservation>(`/events/${eventId}/reservations`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID(),
+        "Idempotency-Key": idempotencyKey,
       },
       body: JSON.stringify({ quantity }),
     }),

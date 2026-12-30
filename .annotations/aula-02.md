@@ -34,3 +34,9 @@ go vet ./...           Analisar construções suspeitas no código
 
 ---
 
+Tx implements Redis transactions as described in https://redis.io/docs/latest/develop/using-commands/transactions. It's NOT safe for concurrent use by multiple goroutines, because Exec resets list of watched keys.
+
+---
+
+Legal a utilidade desse WATCH que a gente utiliza para literalmente assistir o fluxo de criacao do evento
+

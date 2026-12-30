@@ -17,7 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, isMockMode } from "./lib/api";
 import type {
   Availability,
@@ -79,6 +79,7 @@ function App() {
   const [quantity, setQuantity] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<Reservation | null>(null);
+  const reservationKey = useRef<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -103,20 +104,23 @@ function App() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  const loadAvailability = useCallback(async (eventId: string) => {
-    setAvailabilityLoading(true);
+  const loadAvailability = useCallback(async (eventId: string, silent = false) => {
+    if (!silent) setAvailabilityLoading(true);
     try {
       setAvailability(await api.getAvailability(eventId));
     } catch (loadError) {
       setAvailability(null);
       setError(loadError instanceof Error ? loadError.message : "Falha inesperada");
     } finally {
-      setAvailabilityLoading(false);
+      if (!silent) setAvailabilityLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (selectedId) void loadAvailability(selectedId);
+    if (!selectedId) return;
+    void loadAvailability(selectedId);
+    const interval = window.setInterval(() => void loadAvailability(selectedId, true), 5_000);
+    return () => window.clearInterval(interval);
   }, [loadAvailability, selectedId]);
 
   const selectedEvent = events.find((event) => event.id === selectedId) ?? null;
@@ -164,8 +168,10 @@ function App() {
     setError(null);
 
     try {
-      const reservation = await api.createReservation(selectedEvent.id, quantity);
+      reservationKey.current ??= crypto.randomUUID();
+      const reservation = await api.createReservation(selectedEvent.id, quantity, reservationKey.current);
       setReceipt(reservation);
+      reservationKey.current = null;
       await loadAvailability(selectedEvent.id);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Falha inesperada");
@@ -176,6 +182,7 @@ function App() {
 
   function closeReservationModal() {
     setReservationModalOpen(false);
+    reservationKey.current = null;
     setReceipt(null);
     setQuantity(1);
   }
@@ -345,7 +352,7 @@ function App() {
                   onClick={() => setReservationModalOpen(true)}
                   disabled={selectedEvent.status !== "on_sale" || !availability?.available}
                 >
-                  Simular reserva <ArrowUpRight size={18} />
+                  {isMockMode ? "Simular reserva" : "Reservar ingressos"} <ArrowUpRight size={18} />
                 </button>
 
                 <div className="space-key">
@@ -362,15 +369,14 @@ function App() {
         <section className="learning-strip reveal delay-3">
           <span className="section-index">03</span>
           <div>
-            <span className="eyebrow">próximo experimento</span>
-            <h2>Faça o endpoint de saúde responder.</h2>
+            <span className="eyebrow">operação</span>
+            <h2>Reservas com controle de concorrência.</h2>
           </div>
           <p>
-            Mude o frontend para modo HTTP e veja este painel reconhecer o seu primeiro
-            processo Go.
+            Acompanhe eventos e disponibilidade em tempo real pela API Go e pelo Redis.
           </p>
           <a href="https://pkg.go.dev/net/http" target="_blank" rel="noreferrer">
-            Aula 0 <ArrowUpRight size={16} />
+            Documentação Go <ArrowUpRight size={16} />
           </a>
         </section>
       </main>
@@ -473,12 +479,12 @@ function App() {
           ) : (
             <form className="reservation-form" onSubmit={handleReserve}>
               <div className="quantity-picker">
-                <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>−</button>
+                <button type="button" onClick={() => { reservationKey.current = null; setQuantity((value) => Math.max(1, value - 1)); }}>−</button>
                 <div><strong>{quantity}</strong><span>ingresso(s)</span></div>
-                <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))}>+</button>
+                <button type="button" onClick={() => { reservationKey.current = null; setQuantity((value) => Math.min(10, value + 1)); }}>+</button>
               </div>
               <div className="reservation-summary">
-                <span>Total simulado</span>
+                <span>Valor de referência</span>
                 <strong>{currency.format((selectedEvent.price_cents * quantity) / 100)}</strong>
               </div>
               <p className="form-note"><Clock3 size={15} /> A reserva ficará ativa por dez minutos.</p>
